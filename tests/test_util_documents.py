@@ -119,8 +119,9 @@ def test_xlsx_escaped_characters(tmp_path):
         "bell_x0007_",
         "5_x20AC_",
         "half an emoji_xD83D_",
+        "party_xD83C__xdf89_",
         "log_x005F_x000D_.txt",
-        "a_x00_b_x000D",
+        "a_x00_b_X000D_c_x000D",
     ]
     strings = "".join(f"<si><t>{text}</t></si>" for text in texts)
     cells = "".join(f'<c t="s"><v>{i}</v></c>' for i in range(len(texts)))
@@ -136,9 +137,26 @@ def test_xlsx_escaped_characters(tmp_path):
         },
     )
     assert (
-        "| 12 High Street Leeds | one two | bell | 5€ | half an emoji "
-        "| log_x000D_.txt | a_x00_b_x000D | x y | x z |\n"
+        "| 12 High Street Leeds | one two | bell | 5€ | half an emoji | party🎉 "
+        "| log_x000D_.txt | a_x00_b_X000D_c_x000D | x y | x z |\n"
     ) in document_to_text(path).text
+
+
+def test_xlsx_escaped_characters_in_a_formula(tmp_path):
+    clean = 'SUBSTITUTE(B1,"_x005F_x000D_","")'
+    path = _zip(
+        tmp_path / "orders.xlsx",
+        {
+            "xl/workbook.xml": f'<workbook {S} {R}><sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>',
+            "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+            "xl/worksheets/sheet1.xml": f"<worksheet {S}><sheetData><row>"
+            f"<c t='str'><f>{clean}</f><v>Leeds</v></c>"
+            "<c><f>IF(A1=1,_x000D_\nB1)</f></c></row></sheetData></worksheet>",
+        },
+    )
+    text = document_to_text(path, formulas=True).text
+    assert 'Leeds (=SUBSTITUTE(B1,"_x000D_",""))' in text
+    assert "(not calculated: =IF(A1=1, B1))" in text
 
 
 def test_pptx_slides_in_order(tmp_path):

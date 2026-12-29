@@ -1073,12 +1073,15 @@ def _xlsx_text(text: str) -> str:
     """
 
     def shown(m: re.Match[str]) -> str:
-        char = chr(int(m[1], 16))
+        code = bytes.fromhex(m[0].replace("_", "").replace("x", ""))
+        char = code.decode("utf-16-be", "ignore")
         if char.isprintable():
             return char
         return " " if char.isspace() and text[m.end() : m.end() + 1] != "\n" else ""
 
-    return re.sub("_x([0-9A-Fa-f]{4})_", shown, text)
+    # An emoji has two escapes, one for each half of its UTF-16.
+    pair = "_x[Dd][89ABab][0-9A-Fa-f]{2}__x[Dd][C-Fc-f][0-9A-Fa-f]{2}_"
+    return re.sub(f"{pair}|_x[0-9A-Fa-f]{{4}}_", shown, text)
 
 
 _MAX_COLUMNS = 16384  # Excel's last column, XFD
@@ -1121,10 +1124,11 @@ def _cell_value(
         value = _xlsx_text(v)
     if formula is None:
         return value
+    source = _xlsx_text(formula.text or "")
     if not v and kind != "str":
         # Written by a program that did not calculate: never pass it off as empty.
-        return f"(not calculated: ={formula.text or '...'})"
-    return f"{value} (={formula.text})" if formulas and formula.text else value
+        return f"(not calculated: ={source or '...'})"
+    return f"{value} (={source})" if formulas and source else value
 
 
 def _number(v: str, kind: str, date1904: bool) -> str:
